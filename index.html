@@ -182,6 +182,47 @@
       font-size: 0.92rem;
     }
     .highlight { color: var(--accent); font-weight: 700; }
+    .challenge-panel { margin-top: 22px; }
+    .case-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 16px; }
+    .case-tab {
+      background: var(--input-bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 12px; font-size: 0.84rem; cursor: pointer;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .case-tab.current { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    .case-tab.solved-ok { border-color: var(--green); background: var(--active-bg); }
+    .case-tab.solved-bad { border-color: #f85149; }
+    .forensic-log {
+      background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px 16px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.84rem; white-space: pre-wrap; overflow-x: auto; margin: 12px 0 16px;
+      color: var(--blue); line-height: 1.5;
+    }
+    .opt-list { display: grid; gap: 10px; }
+    .opt-btn {
+      text-align: left; background: var(--input-bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px;
+      font-size: 0.92rem; cursor: pointer; line-height: 1.45;
+    }
+    .opt-btn:hover:not(:disabled) { border-color: var(--accent); }
+    .opt-btn:focus-visible, .case-tab:focus-visible, .action-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .opt-btn.correct { border-color: var(--green); background: var(--active-bg); font-weight: 600; }
+    .opt-btn.wrong { border-color: #f85149; opacity: 0.85; }
+    .postmortem-box {
+      margin-top: 14px; padding: 14px 16px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--input-bg); font-size: 0.92rem;
+    }
+    .score-bar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .action-btn {
+      background: var(--accent); color: #0f141c; border: 0; border-radius: 6px;
+      padding: 8px 14px; font-weight: 700; font-size: 0.86rem; cursor: pointer;
+    }
+    .action-btn.secondary {
+      background: var(--input-bg); color: var(--text); border: 1px solid var(--border); font-weight: 500;
+    }
     footer {
       margin-top: 28px;
       text-align: center;
@@ -204,6 +245,7 @@
       <h1>The Physics of Payments — Protocol, Acquiring &amp; RTGS Netting Workbench</h1>
       <p class="subtitle">Companion interactive simulator for <strong>The Physics of Payments: A Practitioner's Guide to Cards, Instant Rails, B2B Treasury, Cross-Border FX, and Wholesale Settlement</strong> by Jay Thorne (Digbijoy Labs) &bull; <strong>Releasing December 8, 2026</strong> (Early-Bird Pre-Order Open).</p>
       <div class="nav-links">
+        <a href="#debug-challenge">Play 5-Scenario Outage Debug Challenge</a>
         <a href="https://www.amazon.com/dp/B0HSFWVZ99">Pre-Order on Amazon ($2.99 / ₹249)</a>
         <a href="./The_Physics_of_Payments_Free_Preview_Sample.pdf">Read Free Ch. 1 Preview (PDF)</a>
         <a href="https://doi.org/10.5281/zenodo.24444210">Zenodo Working Paper (DOI)</a>
@@ -295,6 +337,24 @@
           <div class="metric-row"><span>Intraday Reserve Liquidity Freed Across Banks:</span><span id="outLiquiditySaved" class="highlight">$0B</span></div>
           <div class="metric-row"><span>Unhedged Herstatt Principal Risk Eliminated via PvP:</span><span id="outPvpProtected">$0B</span></div>
           <div class="metric-row"><span>Residual Bilateral FX Principal Exposure:</span><span id="outResidualFx">$0B</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel challenge-panel" id="debug-challenge" aria-labelledby="h-challenge">
+      <h2 id="h-challenge">4. Production Payment Outage Debug Challenge (5 Forensic Scenarios)</h2>
+      <p class="subtitle" style="margin-bottom: 10px;">Diagnose five real-world failure modes across card rails, instant push rails (UPI / Pix / FedNow), cross-border ISO 20022 treasury, and wholesale FX settlement. Share your forensic scorecard when finished.</p>
+      <div id="caseTabs" class="case-nav" role="tablist" aria-label="Outage scenarios"></div>
+      <div id="caseTitle" style="font-weight: 700; font-size: 1.05rem;"></div>
+      <div id="caseLog" class="forensic-log"></div>
+      <div id="caseOptions" class="opt-list"></div>
+      <div id="casePostmortem" class="postmortem-box" style="display:none;" aria-live="polite"></div>
+      <div class="score-bar">
+        <div id="scoreSummary" style="font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.9rem;">Progress: 0 / 5 diagnosed</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="action-btn" onclick="copyScorecard()">Copy Forensic Scorecard</button>
+          <button type="button" class="action-btn secondary" onclick="resetChallenge()">Reset</button>
+          <span id="copyStatus" style="font-size:0.84rem; color:var(--green);" aria-live="polite"></span>
         </div>
       </div>
     </section>
@@ -430,9 +490,154 @@
       document.getElementById("outResidualFx").textContent = fmtB(residual);
     }
 
+    const OUTAGE_CASES = [
+      {
+        id: 1,
+        label: "Case 01: 900ms Card Tap",
+        title: "Case 01 — The 900ms Card Authorization Timeout Paradox",
+        log: "14:02:11.004Z  GW -> ACQ   ISO8583 MTI=0100 STAN=482910 AMT=$420.00\n14:02:11.905Z  GW          SOCKET_READ_TIMEOUT (900ms) -> marked FAILED\n14:02:12.012Z  GW -> ACQ   RETRY MTI=0100 STAN=482911 AMT=$420.00\n14:02:12.390Z  ISS -> GW   MTI=0110 STAN=482911 DE39=00 APPROVED\n14:02:12.410Z  CUSTOMER    Sees TWO $420.00 holds on card statement.",
+        options: [
+          "The issuer bank ignored DE 11 STAN uniqueness and billed twice on the same message.",
+          "The gateway treated a 900ms timeout as a confirmed decline and retried without sending an ISO 8583 0420 reversal advice for STAN 482910.",
+          "Card networks automatically duplicate 0100 requests whenever latency exceeds 500ms.",
+          "The merchant forgot to submit an IPM clearing file within 60 seconds."
+        ],
+        answer: 1,
+        explanation: "A transport timeout across six card-rail hops is an UNKNOWN state, never a confirmed failure. The issuer approved STAN 482910 at ~940ms just after the gateway closed its socket. Without dispatching an ISO 8583 0420 reversal advice referencing STAN 482910 + RRN, retrying with a new STAN created a second valid hold."
+      },
+      {
+        id: 2,
+        label: "Case 02: Instant Push Storm",
+        title: "Case 02 — Irrevocable Double Push on Instant Rails (UPI / Pix / FedNow)",
+        log: "09:14:00.100Z  API -> RAIL pacs.008 EndToEndId=E2E-99101 AMT=$18,500.00\n09:14:05.102Z  API         HTTP 504 Gateway Timeout from Bank Connector\n09:14:06.000Z  WORKER      Generates fresh EndToEndId=E2E-99102 & retries\n09:14:07.880Z  RAIL -> API pacs.002 ACSC (Settled) for BOTH E2E-99101 & E2E-99102",
+        options: [
+          "The retry worker generated a new EndToEndId instead of reusing the original idempotency key or querying pacs.028 status first.",
+          "Instant rails require T+2 clearing so the duplicate will automatically expire overnight.",
+          "ISO 20022 pacs.008 does not support idempotency checks at central switches.",
+          "The worker should have issued an ISO 8583 0420 card reversal message."
+        ],
+        answer: 0,
+        explanation: "Unlike card authorizations that can age out or be reversed via 0420, instant credit-push rails (Pix, UPI, FedNow, SEPA Instant) settle irrevocably in seconds. Regenerating EndToEndId/MsgId on retry defeats rail deduplication; always reuse the exact idempotency key or query transaction status (pacs.028) before re-submitting."
+      },
+      {
+        id: 3,
+        label: "Case 03: Nostro Recon Break",
+        title: "Case 03 — The $1.4M Cross-Border Treasury Reconciliation Break",
+        log: "SENT   pacs.008 UETR=8a562c67-6016-4f3b-a41d-1b2a9d22c001 AMT=USD 1,400,000.00 ChrgBr=SHAR\nRECV   camt.053 Statement Credit = USD 1,399,965.00 (Ref: WIRE-8821)\nERP    AUTO-RECONCILE FAILED: Open Invoice $1,400,000.00 != Cash $1,399,965.00",
+        options: [
+          "Central bank RTGS rounded the wire down by $35 due to IEEE-754 floating-point drift.",
+          "ChrgBr=SHAR allowed a correspondent bank to deduct a $35 lifting fee from principal, breaking exact-amount matching when ERP ignored UETR/charges.",
+          "SWIFT gpi stripped the final two decimal places during MT-to-MX translation.",
+          "The sending bank funded the wire in EUR instead of USD."
+        ],
+        answer: 1,
+        explanation: "Under ChrgBr=SHAR (shared charges), intermediary correspondent banks deduct lifting fees directly from the principal amount. ERP systems that match strictly on invoice-amount == settled-cash without matching the end-to-end UETR and accounting for ChrgInf lifting fees fail straight-through reconciliation."
+      },
+      {
+        id: 4,
+        label: "Case 04: Friday RTGS Cliff",
+        title: "Case 04 — The Friday 16:58 Cross-Border FX Settlement Exposure",
+        log: "16:54 CET  BANK_A pays EUR 50,000,000 via TARGET2 (Settled Irrevocably)\n17:02 CET  COUNTERPARTY_B misses USD Fedwire liquidity cut-off; enters weekend freeze\nMONDAY     COUNTERPARTY_B declared insolvent before USD leg settles",
+        options: [
+          "TARGET2 failed to reverse the EUR wire automatically after Fedwire closed.",
+          "Unhedged bilateral FX settlement lacked atomic Payment-versus-Payment (PvP) linkage (e.g., CLS), exposing BANK_A to full Herstatt principal loss.",
+          "The banks used ISO 20022 instead of ISO 8583 for wholesale liquidity.",
+          "Interchange fees exceeded the intraday credit cap."
+        ],
+        answer: 1,
+        explanation: "This is classic Herstatt (FX settlement) risk: irrevocable settlement of one currency leg across time zones before the counter-currency settles. Atomic Payment-versus-Payment (PvP) infrastructures such as CLS ensure neither leg releases unless both sides fund simultaneously."
+      },
+      {
+        id: 5,
+        label: "Case 05: Clearing FX Drift",
+        title: "Case 05 — T+0 Auth Hold vs. T+2 Clearing Ledger Orphan",
+        log: "T+0 AUTH   Cardholder EUR card tapped at Tokyo merchant: JPY 15,000 -> Hold EUR 92.10\nT+2 CLEAR  Merchant batches IPM file: JPY 15,000 -> Settled EUR 94.35 (FX rate moved)\nLEDGER     Recon job fails to release EUR 92.10 hold; cardholder sees EUR 186.45 frozen",
+        options: [
+          "Card authorizations lock the settlement FX rate forever, so the scheme sent a corrupt file.",
+          "The issuer ledger matched clearing to auth strictly by EUR billed amount instead of RRN/AuthCode + transaction currency (JPY), failing to collapse the original hold.",
+          "JPY transactions cannot settle on T+2 batch clearing rails.",
+          "The merchant forgot to send an ISO 8583 0420 reversal before batch capture."
+        ],
+        answer: 1,
+        explanation: "Cross-currency card authorizations estimate cardholder billing currency at T+0, while final scheme FX conversion happens at T+1/T+2 clearing. Issuer ledgers must match presentment records to open holds via RRN, Auth Code (DE 38), PAN/Token, and original transaction currency — never solely by converted billing amount."
+      }
+    ];
+
+    let currentCaseIdx = 0;
+    const answers = {};
+
+    function renderChallenge() {
+      const tabs = document.getElementById("caseTabs");
+      tabs.innerHTML = "";
+      OUTAGE_CASES.forEach((c, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "case-tab" + (idx === currentCaseIdx ? " current" : "") +
+          (answers[idx] !== undefined ? (answers[idx] === c.answer ? " solved-ok" : " solved-bad") : "");
+        btn.textContent = c.label + (answers[idx] !== undefined ? (answers[idx] === c.answer ? " [OK]" : " [X]") : "");
+        btn.onclick = () => { currentCaseIdx = idx; renderChallenge(); };
+        tabs.appendChild(btn);
+      });
+
+      const c = OUTAGE_CASES[currentCaseIdx];
+      document.getElementById("caseTitle").textContent = c.title;
+      document.getElementById("caseLog").textContent = c.log;
+
+      const optEl = document.getElementById("caseOptions");
+      optEl.innerHTML = "";
+      const picked = answers[currentCaseIdx];
+      c.options.forEach((text, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "opt-btn";
+        if (picked !== undefined) {
+          b.disabled = true;
+          if (i === c.answer) b.classList.add("correct");
+          else if (i === picked) b.classList.add("wrong");
+        }
+        b.textContent = String.fromCharCode(65 + i) + ". " + text;
+        b.onclick = () => { answers[currentCaseIdx] = i; renderChallenge(); };
+        optEl.appendChild(b);
+      });
+
+      const pm = document.getElementById("casePostmortem");
+      if (picked !== undefined) {
+        pm.style.display = "block";
+        const ok = picked === c.answer;
+        pm.innerHTML = `<strong style="color:${ok ? "var(--green)" : "var(--accent)"}">${ok ? "Correct Diagnosis:" : "Root Cause Postmortem:"}</strong> ${c.explanation}`;
+      } else {
+        pm.style.display = "none";
+      }
+
+      const answeredCount = Object.keys(answers).length;
+      const correctCount = Object.entries(answers).filter(([k, v]) => OUTAGE_CASES[k].answer === v).length;
+      const rank = answeredCount === 5 ? (correctCount === 5 ? " — Principal Payment Architect" : correctCount >= 3 ? " — Senior Rail Engineer" : " — Incident Responder") : "";
+      document.getElementById("scoreSummary").textContent = `Score: ${correctCount} / ${OUTAGE_CASES.length} (${answeredCount} diagnosed)${rank}`;
+    }
+
+    function copyScorecard() {
+      const blocks = OUTAGE_CASES.map((c, i) => answers[i] === undefined ? "⬜" : (answers[i] === c.answer ? "🟩" : "🟥")).join("");
+      const correctCount = Object.entries(answers).filter(([k, v]) => OUTAGE_CASES[k].answer === v).length;
+      const text = `Digbijoy Labs — Payment Outage Debug Challenge: ${correctCount}/5 ${blocks}\nDebug ISO 8583, UPI/Pix/FedNow & SWIFT Nostro incidents: https://digbijoylabs.github.io/anatomy-of-a-payment/#debug-challenge`;
+      const st = document.getElementById("copyStatus");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => { st.textContent = "Scorecard copied to clipboard!"; });
+      } else {
+        st.textContent = text;
+      }
+    }
+
+    function resetChallenge() {
+      for (const k of Object.keys(answers)) delete answers[k];
+      currentCaseIdx = 0;
+      document.getElementById("copyStatus").textContent = "";
+      renderChallenge();
+    }
+
     decodeBitmap();
     calcPricing();
     calcNetting();
+    renderChallenge();
   </script>
 </body>
 </html>
